@@ -51,3 +51,6 @@ jobs:
           git add app public package.json package-lock.json next.config.ts tsconfig.json eslint.config.mjs postcss.config.mjs next-env.d.ts
           git commit -m "Initialise Next.js application" || echo "No changes to commit"
           git push
+
+
+          # Retry initialisation from the latest repository commit
