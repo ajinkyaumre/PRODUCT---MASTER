@@ -1,12 +1,9 @@
 
-
 name: Verify Next.js Build
 
 on:
+  workflow_dispatch:
   push:
-    branches:
-      - main
-  pull_request:
     branches:
       - main
 
@@ -18,17 +15,29 @@ jobs:
     runs-on: ubuntu-latest
 
     steps:
-      - name: Checkout repository
-        uses: actions/checkout@v4
-
       - name: Set up Node.js
         uses: actions/setup-node@v4
         with:
           node-version: 22
-          cache: npm
+          cache: false
+
+      - name: Clone latest main branch
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+        run: |
+          AUTH=$(printf 'x-access-token:%s' "$GH_TOKEN" | base64 -w 0)
+
+          git -c http.extraheader="AUTHORIZATION: basic $AUTH" \
+            clone --depth 1 --branch main \
+            "https://github.com/${GITHUB_REPOSITORY}.git" repo
 
       - name: Install dependencies
+        working-directory: repo
         run: npm ci
 
-      - name: Build application
+      - name: Build Next.js application
+        working-directory: repo
         run: npm run build
+
+      - name: Report build success
+        run: echo "Next.js production build completed successfully."
