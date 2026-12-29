@@ -30,8 +30,7 @@ jobs:
       - name: Check repository state
         run: |
           if [ -f repo/package.json ]; then
-            echo "A package.json already exists."
-            echo "Next.js may already be initialised."
+            echo "Next.js package.json already exists."
             exit 1
           fi
 
@@ -49,27 +48,38 @@ jobs:
             --import-alias "@/*" \
             --yes
 
-      - name: Copy Next.js files into repository
+      - name: Copy Next.js application files
         run: |
           cp -a generated-app/app/. repo/app/
           cp -a generated-app/public/. repo/public/
 
           cp generated-app/package.json repo/
           cp generated-app/package-lock.json repo/
-          cp generated-app/next.config.ts repo/
-          cp generated-app/tsconfig.json repo/
-          cp generated-app/eslint.config.mjs repo/
-          cp generated-app/postcss.config.mjs repo/
-          cp generated-app/next-env.d.ts repo/
+
+          for file in \
+            next.config.* \
+            tsconfig.json \
+            eslint.config.* \
+            postcss.config.* \
+            next-env.d.ts
+          do
+            if [ -f "generated-app/$file" ]; then
+              cp "generated-app/$file" repo/
+              echo "Copied $file"
+            else
+              echo "Optional file not present: $file"
+            fi
+          done
 
       - name: Verify generated files
         run: |
           test -f repo/package.json
+          test -f repo/package-lock.json
           test -f repo/app/page.tsx
           test -f repo/app/layout.tsx
           test -f repo/app/globals.css
 
-          echo "Next.js application files generated successfully."
+          echo "Next.js application files verified."
 
       - name: Commit and push application
         env:
@@ -81,7 +91,6 @@ jobs:
           git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
 
           git add -A
-
           git commit -m "Initialise Next.js application"
 
           AUTH=$(printf 'x-access-token:%s' "$GH_TOKEN" | base64 -w 0)
