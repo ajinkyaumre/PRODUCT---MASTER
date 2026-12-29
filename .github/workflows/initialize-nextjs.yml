@@ -12,13 +12,30 @@ jobs:
     runs-on: ubuntu-latest
 
     steps:
-      - name: Checkout repository
-        uses: actions/checkout@v4
-
       - name: Set up Node.js
         uses: actions/setup-node@v4
         with:
           node-version: 22
+
+      - name: Clone latest main branch
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+        run: |
+          AUTH=$(printf 'x-access-token:%s' "$GH_TOKEN" | base64 -w 0)
+
+          git -c http.extraheader="AUTHORIZATION: basic $AUTH" \
+            clone --depth 1 --branch main \
+            "https://github.com/${GITHUB_REPOSITORY}.git" repo
+
+      - name: Check repository state
+        run: |
+          if [ -f repo/package.json ]; then
+            echo "A package.json already exists."
+            echo "Next.js may already be initialised."
+            exit 1
+          fi
+
+          mkdir -p repo/app repo/public
 
       - name: Generate Next.js application
         run: |
@@ -32,25 +49,42 @@ jobs:
             --import-alias "@/*" \
             --yes
 
-      - name: Copy application files
+      - name: Copy Next.js files into repository
         run: |
-          cp -a generated-app/app/. app/
-          cp -a generated-app/public ./public
-          cp generated-app/package.json .
-          cp generated-app/package-lock.json .
-          cp generated-app/next.config.ts .
-          cp generated-app/tsconfig.json .
-          cp generated-app/eslint.config.mjs .
-          cp generated-app/postcss.config.mjs .
-          cp generated-app/next-env.d.ts .
+          cp -a generated-app/app/. repo/app/
+          cp -a generated-app/public/. repo/public/
 
-      - name: Commit application files
+          cp generated-app/package.json repo/
+          cp generated-app/package-lock.json repo/
+          cp generated-app/next.config.ts repo/
+          cp generated-app/tsconfig.json repo/
+          cp generated-app/eslint.config.mjs repo/
+          cp generated-app/postcss.config.mjs repo/
+          cp generated-app/next-env.d.ts repo/
+
+      - name: Verify generated files
         run: |
+          test -f repo/package.json
+          test -f repo/app/page.tsx
+          test -f repo/app/layout.tsx
+          test -f repo/app/globals.css
+
+          echo "Next.js application files generated successfully."
+
+      - name: Commit and push application
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+        run: |
+          cd repo
+
           git config user.name "github-actions[bot]"
           git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
-          git add app public package.json package-lock.json next.config.ts tsconfig.json eslint.config.mjs postcss.config.mjs next-env.d.ts
-          git commit -m "Initialise Next.js application" || echo "No changes to commit"
-          git push
 
+          git add -A
 
-          # Retry initialisation from the latest repository commit
+          git commit -m "Initialise Next.js application"
+
+          AUTH=$(printf 'x-access-token:%s' "$GH_TOKEN" | base64 -w 0)
+
+          git -c http.extraheader="AUTHORIZATION: basic $AUTH" \
+            push origin HEAD:main
